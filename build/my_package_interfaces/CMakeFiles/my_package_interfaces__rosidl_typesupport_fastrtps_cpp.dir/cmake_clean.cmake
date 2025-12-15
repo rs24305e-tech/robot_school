@@ -1,0 +1,18 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/dds_fastrtps/detected_object__type_support.cpp.o"
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/dds_fastrtps/detected_object_array__type_support.cpp.o"
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_fastrtps_cpp.dir/rosidl_typesupport_fastrtps_cpp/my_package_interfaces/srv/detail/dds_fastrtps/dxl_set_angle__type_support.cpp.o"
+  "libmy_package_interfaces__rosidl_typesupport_fastrtps_cpp.pdb"
+  "libmy_package_interfaces__rosidl_typesupport_fastrtps_cpp.so"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/dds_fastrtps/detected_object__type_support.cpp"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/dds_fastrtps/detected_object_array__type_support.cpp"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/detected_object__rosidl_typesupport_fastrtps_cpp.hpp"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/msg/detail/detected_object_array__rosidl_typesupport_fastrtps_cpp.hpp"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/srv/detail/dds_fastrtps/dxl_set_angle__type_support.cpp"
+  "rosidl_typesupport_fastrtps_cpp/my_package_interfaces/srv/detail/dxl_set_angle__rosidl_typesupport_fastrtps_cpp.hpp"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang CXX)
+  include(CMakeFiles/my_package_interfaces__rosidl_typesupport_fastrtps_cpp.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

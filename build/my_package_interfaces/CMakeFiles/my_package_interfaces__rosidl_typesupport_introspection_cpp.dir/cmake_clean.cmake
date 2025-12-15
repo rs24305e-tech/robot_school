@@ -1,0 +1,18 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object__type_support.cpp.o"
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object_array__type_support.cpp.o"
+  "CMakeFiles/my_package_interfaces__rosidl_typesupport_introspection_cpp.dir/rosidl_typesupport_introspection_cpp/my_package_interfaces/srv/detail/dxl_set_angle__type_support.cpp.o"
+  "libmy_package_interfaces__rosidl_typesupport_introspection_cpp.pdb"
+  "libmy_package_interfaces__rosidl_typesupport_introspection_cpp.so"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object__rosidl_typesupport_introspection_cpp.hpp"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object__type_support.cpp"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object_array__rosidl_typesupport_introspection_cpp.hpp"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/msg/detail/detected_object_array__type_support.cpp"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/srv/detail/dxl_set_angle__rosidl_typesupport_introspection_cpp.hpp"
+  "rosidl_typesupport_introspection_cpp/my_package_interfaces/srv/detail/dxl_set_angle__type_support.cpp"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang CXX)
+  include(CMakeFiles/my_package_interfaces__rosidl_typesupport_introspection_cpp.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

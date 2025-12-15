@@ -1,0 +1,3 @@
+/home/yasutaka/researches/robot_ws/build/my_package_interfaces/rosidl_adapter/my_package_interfaces:srv/DxlSetAngle.idl
+/home/yasutaka/researches/robot_ws/build/my_package_interfaces/rosidl_adapter/my_package_interfaces:msg/DetectedObject.idl
+/home/yasutaka/researches/robot_ws/build/my_package_interfaces/rosidl_adapter/my_package_interfaces:msg/DetectedObjectArray.idl

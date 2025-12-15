@@ -1,0 +1,38 @@
+[0.442s] Invoking command in '/home/yasutaka/researches/robot_ws/src/my_package': PYTHONPATH=/home/yasutaka/researches/robot_ws/build/my_package/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/my_package build --build-base /home/yasutaka/researches/robot_ws/build/my_package/build install --record /home/yasutaka/researches/robot_ws/build/my_package/install.log --single-version-externally-managed
+[0.616s] running egg_info
+[0.616s] writing ../../build/my_package/my_package.egg-info/PKG-INFO
+[0.616s] writing dependency_links to ../../build/my_package/my_package.egg-info/dependency_links.txt
+[0.616s] writing entry points to ../../build/my_package/my_package.egg-info/entry_points.txt
+[0.616s] writing requirements to ../../build/my_package/my_package.egg-info/requires.txt
+[0.616s] writing top-level names to ../../build/my_package/my_package.egg-info/top_level.txt
+[0.618s] reading manifest file '../../build/my_package/my_package.egg-info/SOURCES.txt'
+[0.618s] writing manifest file '../../build/my_package/my_package.egg-info/SOURCES.txt'
+[0.618s] running build
+[0.618s] running build_py
+[0.619s] copying my_package/reachable_xy_click_to_arm.py -> /home/yasutaka/researches/robot_ws/build/my_package/build/lib/my_package
+[0.619s] running install
+[0.619s] running install_lib
+[0.620s] copying /home/yasutaka/researches/robot_ws/build/my_package/build/lib/my_package/reachable_xy_click_to_arm.py -> /home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages/my_package
+[0.620s] byte-compiling /home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages/my_package/reachable_xy_click_to_arm.py to reachable_xy_click_to_arm.cpython-310.pyc
+[0.622s] running install_egg_info
+[0.623s] removing '/home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages/my_package-0.0.0-py3.10.egg-info' (and everything under it)
+[0.623s] Copying ../../build/my_package/my_package.egg-info to /home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages/my_package-0.0.0-py3.10.egg-info
+[0.623s] running install_scripts
+[0.637s] Installing SMACH_demo script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing SMACH_subclass_demo script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing arm_move_test_pub script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing braccio_ik_solver script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing camera_pose_manual script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing command_manual script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing dxl_one script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing new_wheel_control script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing oakd_pointcloud_node script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing oakd_pub script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing oakd_sub script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing oakd_sub_yolo script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing pub_test script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing reachable_xy_click_to_arm script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing robot_state_machine script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.637s] Installing world_model script to /home/yasutaka/researches/robot_ws/install/my_package/lib/my_package
+[0.638s] writing list of installed files to '/home/yasutaka/researches/robot_ws/build/my_package/install.log'
+[0.654s] Invoked command in '/home/yasutaka/researches/robot_ws/src/my_package' returned '0': PYTHONPATH=/home/yasutaka/researches/robot_ws/build/my_package/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/yasutaka/researches/robot_ws/install/my_package/lib/python3.10/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/my_package build --build-base /home/yasutaka/researches/robot_ws/build/my_package/build install --record /home/yasutaka/researches/robot_ws/build/my_package/install.log --single-version-externally-managed

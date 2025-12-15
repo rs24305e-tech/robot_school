@@ -1,0 +1,11 @@
+setup.py
+my_package_interfaces/__init__.py
+my_package_interfaces.egg-info/PKG-INFO
+my_package_interfaces.egg-info/SOURCES.txt
+my_package_interfaces.egg-info/dependency_links.txt
+my_package_interfaces.egg-info/top_level.txt
+my_package_interfaces/msg/__init__.py
+my_package_interfaces/msg/_detected_object.py
+my_package_interfaces/msg/_detected_object_array.py
+my_package_interfaces/srv/__init__.py
+my_package_interfaces/srv/_dxl_set_angle.py

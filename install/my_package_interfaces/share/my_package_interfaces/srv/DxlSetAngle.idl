@@ -1,0 +1,17 @@
+// generated from rosidl_adapter/resource/srv.idl.em
+// with input from my_package_interfaces/srv/DxlSetAngle.srv
+// generated code does not contain a copyright notice
+
+
+module my_package_interfaces {
+  module srv {
+    struct DxlSetAngle_Request {
+      double angle_deg;
+    };
+    struct DxlSetAngle_Response {
+      boolean success;
+
+      string message;
+    };
+  };
+};

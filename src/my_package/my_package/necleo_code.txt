@@ -1,0 +1,1382 @@
+/* USER CODE BEGIN Header */
+/**
+  ******************************************************************************
+  * @file           : main.c
+  * @brief          : Main program body
+  ******************************************************************************
+  * @attention
+  *
+  * Copyright (c) 2023 STMicroelectronics.
+  * All rights reserved.
+  *
+  * This software is licensed under terms that can be found in the LICENSE file
+  * in the root directory of this software component.
+  * If no LICENSE file comes with this software, it is provided AS-IS.
+  *
+  ******************************************************************************
+  */
+/* USER CODE END Header */
+/* Includes ------------------------------------------------------------------*/
+#include "main.h"
+
+/* Private includes ----------------------------------------------------------*/
+/* USER CODE BEGIN Includes */
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+/* USER CODE END Includes */
+
+/* Private typedef -----------------------------------------------------------*/
+/* USER CODE BEGIN PTD */
+
+/* USER CODE END PTD */
+
+/* Private define ------------------------------------------------------------*/
+/* USER CODE BEGIN PD */
+#define Right 1
+#define Left 2
+#define Camera 3
+#define Success 1
+#define CameraReachedLimitSwitch 2
+#define Error 3
+
+#define ControllMotorBuffer 8
+
+#define PulleyRadius 22.5
+#define WheelRadius 120
+#define CameraMotorEncoderResolution 2048
+#define EncoderResolusion 512
+/* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
+/* USER CODE BEGIN PM */
+
+/* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
+
+TIM_HandleTypeDef htim1;
+TIM_HandleTypeDef htim2;
+TIM_HandleTypeDef htim3;
+TIM_HandleTypeDef htim5;
+TIM_HandleTypeDef htim8;
+TIM_HandleTypeDef htim12;
+
+UART_HandleTypeDef huart7;
+UART_HandleTypeDef huart3;
+
+/* USER CODE BEGIN PV */
+static int enc1PhA = 0; // Encoder 1 Phase A
+static int enc1PhB = 0;
+static int enc1PhX = 1;
+
+static int enc2PhA = 0; // Encoder 2 Phase A
+static int enc2PhB = 0;
+static int enc2PhX = 1;
+
+static int enc3PhA = 0; // Encoder 3 Phase A
+static int enc3PhB = 0;
+static int enc3PhX = 1;
+
+static int cameraArmReachedBottomLimit = 0; // limit switch state
+static int cameraArmReachedTopLimit = 0;
+float currentCameraPosition = 0;
+
+static int preEnc1PhA = 0; // Previous state of Encoder 1 Phase A
+static int preEnc1PhB = 0;
+
+static int preEnc2PhA = 0; // Previous state of Encoder 2 Phase A
+static int preEnc2PhB = 0;
+
+static int preEnc3PhA = 0; // Previous state of Encoder 3 Phase A
+static int preEnc3PhB = 0;
+
+static uint32_t enc1Rot = 0; //Encoder 1 Rotation Number
+static uint32_t enc2Rot = 0;
+static uint32_t enc3Rot = 0;
+
+static int enc1Dir = 1; // 1: positive rotation, -1: negative rotation
+static int enc2Dir = 1;
+static int enc3Dir = 1;
+
+uint32_t previousTime = 0;
+uint32_t currentTime = 0;
+
+char statusCodeSuccess[] = "Success";
+char statusCodeArmReachedLimit[] = "ArmReachedLimit";
+char statusCodeError[] = "Error";
+
+/* USER CODE END PV */
+
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+static void MX_GPIO_Init(void);
+static void MX_TIM1_Init(void);
+static void MX_TIM2_Init(void);
+static void MX_TIM3_Init(void);
+static void MX_TIM5_Init(void);
+static void MX_TIM8_Init(void);
+static void MX_TIM12_Init(void);
+static void MX_USART3_UART_Init(void);
+static void MX_UART7_Init(void);
+/* USER CODE BEGIN PFP */
+void HAL_GPIO_EXTI_Callback(uint16_t);
+void Myrobot_CameraMotor_Init();
+void Myrobot_limitswitch();
+void Myrobot_Encoder(int,uint16_t);
+void Myrobot_Reset_Encoder();
+void Myrobot_Camera_Position_Observer(int,float,float);
+void Myrobot_controller();
+void Myrobot_MD(int,int,int);
+void Myrobot_MD_PID_Controlled(int, float[], int);
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
+
+/* USER CODE END 0 */
+
+/**
+  * @brief  The application entry point.
+  * @retval int
+  */
+int main(void)
+{
+  /* USER CODE BEGIN 1 */
+
+  /* USER CODE END 1 */
+
+  /* MCU Configuration--------------------------------------------------------*/
+
+  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+  HAL_Init();
+
+  /* USER CODE BEGIN Init */
+
+  /* USER CODE END Init */
+
+  /* Configure the system clock */
+  SystemClock_Config();
+
+  /* USER CODE BEGIN SysInit */
+
+  /* USER CODE END SysInit */
+
+  /* Initialize all configured peripherals */
+  MX_GPIO_Init();
+  MX_TIM1_Init();
+  MX_TIM2_Init();
+  MX_TIM3_Init();
+  MX_TIM5_Init();
+  MX_TIM8_Init();
+  MX_TIM12_Init();
+  MX_USART3_UART_Init();
+  MX_UART7_Init();
+  /* USER CODE BEGIN 2 */
+
+  /* USER CODE END 2 */
+
+  /* Infinite loop */
+  /* USER CODE BEGIN WHILE */
+  preEnc1PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_5);
+  preEnc1PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_4);
+  preEnc2PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_7);
+  preEnc2PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_6);
+  preEnc3PhA = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9);
+  preEnc3PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_8);
+
+  // pose until movile's initialization is requested
+  uint8_t initRxBuff;
+
+  HAL_UART_Transmit(&huart3, (uint8_t *)"Wait for a while.", sizeof("Wait for a while."), 0xF);
+  while(1){
+	  HAL_UART_Receive(&huart7, &initRxBuff, 1, 30000);
+	  if(initRxBuff == 255)
+		  break;
+  }
+
+  Myrobot_CameraMotor_Init(); // Initialize the camera position
+  // Myrobot_MD(30000,0,Right);
+  HAL_UART_Transmit(&huart7, (uint8_t *)"1", sizeof("1"), 0xF);
+  HAL_UART_Transmit(&huart3, (uint8_t *)"STM32 setup done !!", sizeof("STM32 setup done !!"), 0xF);
+  while (1)
+  {
+//	  Myrobot_MD(0,30000,Camera);
+	  Myrobot_controller();
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+}
+
+/**
+  * @brief System Clock Configuration
+  * @retval None
+  */
+void SystemClock_Config(void)
+{
+  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+  /** Supply configuration update enable
+  */
+  HAL_PWREx_ConfigSupply(PWR_LDO_SUPPLY);
+
+  /** Configure the main internal regulator output voltage
+  */
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE3);
+
+  while(!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {}
+
+  /** Initializes the RCC Oscillators according to the specified parameters
+  * in the RCC_OscInitTypeDef structure.
+  */
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+  RCC_OscInitStruct.HSIState = RCC_HSI_DIV1;
+  RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** Initializes the CPU, AHB and APB buses clocks
+  */
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
+                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2
+                              |RCC_CLOCKTYPE_D3PCLK1|RCC_CLOCKTYPE_D1PCLK1;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+  RCC_ClkInitStruct.SYSCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_HCLK_DIV1;
+  RCC_ClkInitStruct.APB3CLKDivider = RCC_APB3_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_APB1_DIV2;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_APB2_DIV1;
+  RCC_ClkInitStruct.APB4CLKDivider = RCC_APB4_DIV1;
+
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+/**
+  * @brief TIM1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM1_Init(void)
+{
+
+  /* USER CODE BEGIN TIM1_Init 0 */
+
+  /* USER CODE END TIM1_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+  TIM_BreakDeadTimeConfigTypeDef sBreakDeadTimeConfig = {0};
+
+  /* USER CODE BEGIN TIM1_Init 1 */
+
+  /* USER CODE END TIM1_Init 1 */
+  htim1.Instance = TIM1;
+  htim1.Init.Prescaler = 0;
+  htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim1.Init.Period = 65535;
+  htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim1.Init.RepetitionCounter = 0;
+  htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim1, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterOutputTrigger2 = TIM_TRGO2_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim1, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  sConfigOC.OCIdleState = TIM_OCIDLESTATE_RESET;
+  sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+  if (HAL_TIM_PWM_ConfigChannel(&htim1, &sConfigOC, TIM_CHANNEL_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sBreakDeadTimeConfig.OffStateRunMode = TIM_OSSR_DISABLE;
+  sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_DISABLE;
+  sBreakDeadTimeConfig.LockLevel = TIM_LOCKLEVEL_OFF;
+  sBreakDeadTimeConfig.DeadTime = 0;
+  sBreakDeadTimeConfig.BreakState = TIM_BREAK_DISABLE;
+  sBreakDeadTimeConfig.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
+  sBreakDeadTimeConfig.BreakFilter = 0;
+  sBreakDeadTimeConfig.Break2State = TIM_BREAK2_DISABLE;
+  sBreakDeadTimeConfig.Break2Polarity = TIM_BREAK2POLARITY_HIGH;
+  sBreakDeadTimeConfig.Break2Filter = 0;
+  sBreakDeadTimeConfig.AutomaticOutput = TIM_AUTOMATICOUTPUT_DISABLE;
+  if (HAL_TIMEx_ConfigBreakDeadTime(&htim1, &sBreakDeadTimeConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM1_Init 2 */
+
+  /* USER CODE END TIM1_Init 2 */
+  HAL_TIM_MspPostInit(&htim1);
+
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 0;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 65535;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&htim2, &sConfigOC, TIM_CHANNEL_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+  HAL_TIM_MspPostInit(&htim2);
+
+}
+
+/**
+  * @brief TIM3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM3_Init(void)
+{
+
+  /* USER CODE BEGIN TIM3_Init 0 */
+
+  /* USER CODE END TIM3_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+
+  /* USER CODE BEGIN TIM3_Init 1 */
+
+  /* USER CODE END TIM3_Init 1 */
+  htim3.Instance = TIM3;
+  htim3.Init.Prescaler = 0;
+  htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim3.Init.Period = 65535;
+  htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim3, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim3, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&htim3, &sConfigOC, TIM_CHANNEL_3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM3_Init 2 */
+
+  /* USER CODE END TIM3_Init 2 */
+  HAL_TIM_MspPostInit(&htim3);
+
+}
+
+/**
+  * @brief TIM5 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM5_Init(void)
+{
+
+  /* USER CODE BEGIN TIM5_Init 0 */
+
+  /* USER CODE END TIM5_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+
+  /* USER CODE BEGIN TIM5_Init 1 */
+
+  /* USER CODE END TIM5_Init 1 */
+  htim5.Instance = TIM5;
+  htim5.Init.Prescaler = 0;
+  htim5.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim5.Init.Period = 65535;
+  htim5.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim5.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim5) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim5, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim5) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim5, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&htim5, &sConfigOC, TIM_CHANNEL_4) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM5_Init 2 */
+
+  /* USER CODE END TIM5_Init 2 */
+  HAL_TIM_MspPostInit(&htim5);
+
+}
+
+/**
+  * @brief TIM8 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM8_Init(void)
+{
+
+  /* USER CODE BEGIN TIM8_Init 0 */
+
+  /* USER CODE END TIM8_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+  TIM_BreakDeadTimeConfigTypeDef sBreakDeadTimeConfig = {0};
+
+  /* USER CODE BEGIN TIM8_Init 1 */
+
+  /* USER CODE END TIM8_Init 1 */
+  htim8.Instance = TIM8;
+  htim8.Init.Prescaler = 0;
+  htim8.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim8.Init.Period = 65535;
+  htim8.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim8.Init.RepetitionCounter = 0;
+  htim8.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim8, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterOutputTrigger2 = TIM_TRGO2_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim8, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  sConfigOC.OCIdleState = TIM_OCIDLESTATE_RESET;
+  sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+  if (HAL_TIM_PWM_ConfigChannel(&htim8, &sConfigOC, TIM_CHANNEL_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sBreakDeadTimeConfig.OffStateRunMode = TIM_OSSR_DISABLE;
+  sBreakDeadTimeConfig.OffStateIDLEMode = TIM_OSSI_DISABLE;
+  sBreakDeadTimeConfig.LockLevel = TIM_LOCKLEVEL_OFF;
+  sBreakDeadTimeConfig.DeadTime = 0;
+  sBreakDeadTimeConfig.BreakState = TIM_BREAK_DISABLE;
+  sBreakDeadTimeConfig.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
+  sBreakDeadTimeConfig.BreakFilter = 0;
+  sBreakDeadTimeConfig.Break2State = TIM_BREAK2_DISABLE;
+  sBreakDeadTimeConfig.Break2Polarity = TIM_BREAK2POLARITY_HIGH;
+  sBreakDeadTimeConfig.Break2Filter = 0;
+  sBreakDeadTimeConfig.AutomaticOutput = TIM_AUTOMATICOUTPUT_DISABLE;
+  if (HAL_TIMEx_ConfigBreakDeadTime(&htim8, &sBreakDeadTimeConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM8_Init 2 */
+
+  /* USER CODE END TIM8_Init 2 */
+  HAL_TIM_MspPostInit(&htim8);
+
+}
+
+/**
+  * @brief TIM12 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM12_Init(void)
+{
+
+  /* USER CODE BEGIN TIM12_Init 0 */
+
+  /* USER CODE END TIM12_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_OC_InitTypeDef sConfigOC = {0};
+
+  /* USER CODE BEGIN TIM12_Init 1 */
+
+  /* USER CODE END TIM12_Init 1 */
+  htim12.Instance = TIM12;
+  htim12.Init.Prescaler = 0;
+  htim12.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim12.Init.Period = 65535;
+  htim12.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim12.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim12) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim12, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_TIM_PWM_Init(&htim12) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sConfigOC.OCMode = TIM_OCMODE_PWM1;
+  sConfigOC.Pulse = 0;
+  sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
+  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
+  if (HAL_TIM_PWM_ConfigChannel(&htim12, &sConfigOC, TIM_CHANNEL_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM12_Init 2 */
+
+  /* USER CODE END TIM12_Init 2 */
+  HAL_TIM_MspPostInit(&htim12);
+
+}
+
+/**
+  * @brief UART7 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_UART7_Init(void)
+{
+
+  /* USER CODE BEGIN UART7_Init 0 */
+
+  /* USER CODE END UART7_Init 0 */
+
+  /* USER CODE BEGIN UART7_Init 1 */
+
+  /* USER CODE END UART7_Init 1 */
+  huart7.Instance = UART7;
+  huart7.Init.BaudRate = 115200;
+  huart7.Init.WordLength = UART_WORDLENGTH_8B;
+  huart7.Init.StopBits = UART_STOPBITS_1;
+  huart7.Init.Parity = UART_PARITY_NONE;
+  huart7.Init.Mode = UART_MODE_TX_RX;
+  huart7.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart7.Init.OverSampling = UART_OVERSAMPLING_16;
+  huart7.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+  huart7.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+  huart7.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+  if (HAL_UART_Init(&huart7) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetTxFifoThreshold(&huart7, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetRxFifoThreshold(&huart7, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_DisableFifoMode(&huart7) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN UART7_Init 2 */
+
+  /* USER CODE END UART7_Init 2 */
+
+}
+
+/**
+  * @brief USART3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART3_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART3_Init 0 */
+
+  /* USER CODE END USART3_Init 0 */
+
+  /* USER CODE BEGIN USART3_Init 1 */
+
+  /* USER CODE END USART3_Init 1 */
+  huart3.Instance = USART3;
+  huart3.Init.BaudRate = 115200;
+  huart3.Init.WordLength = UART_WORDLENGTH_8B;
+  huart3.Init.StopBits = UART_STOPBITS_1;
+  huart3.Init.Parity = UART_PARITY_NONE;
+  huart3.Init.Mode = UART_MODE_TX_RX;
+  huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart3.Init.OverSampling = UART_OVERSAMPLING_16;
+  huart3.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+  huart3.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+  huart3.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+  if (HAL_UART_Init(&huart3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetTxFifoThreshold(&huart3, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetRxFifoThreshold(&huart3, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_DisableFifoMode(&huart3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART3_Init 2 */
+
+  /* USER CODE END USART3_Init 2 */
+
+}
+
+/**
+  * @brief GPIO Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_GPIO_Init(void)
+{
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+
+  /* GPIO Ports Clock Enable */
+  __HAL_RCC_GPIOE_CLK_ENABLE();
+  __HAL_RCC_GPIOF_CLK_ENABLE();
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+
+  /*Configure GPIO pin : PE3 */
+  GPIO_InitStruct.Pin = GPIO_PIN_3;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : PE4 PE5 PE6 PE7
+                           PE8 PE0 */
+  GPIO_InitStruct.Pin = GPIO_PIN_4|GPIO_PIN_5|GPIO_PIN_6|GPIO_PIN_7
+                          |GPIO_PIN_8|GPIO_PIN_0;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PB2 */
+  GPIO_InitStruct.Pin = GPIO_PIN_2;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PD1 */
+  GPIO_InitStruct.Pin = GPIO_PIN_1;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PB9 */
+  GPIO_InitStruct.Pin = GPIO_PIN_9;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI0_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI0_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI1_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI1_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI2_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI2_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI3_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI3_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI4_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI4_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI9_5_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
+
+}
+
+/* USER CODE BEGIN 4 */
+void Myrobot_CameraMotor_Init()
+{
+	/* Encoder Camera reset */
+//	HAL_UART_Transmit(&huart3, (uint8_t *)"Reset Camera Position\r\n", sizeof("Reset Camera Position\r\n"), 0xF);
+	cameraArmReachedBottomLimit = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_0); // Read the initial value
+	//Camera will be Lifted Down
+	if(cameraArmReachedBottomLimit == 1) // limit switch is pulled up
+	{
+//		HAL_UART_Transmit(&huart3, (uint8_t *)"lift DOWN\r\n", sizeof("lift DOWN\r\n"), 0xF);
+		Myrobot_MD(0,20000,Camera);
+		while(cameraArmReachedBottomLimit==1){}
+		HAL_Delay(700);
+//		HAL_UART_Transmit(&huart3, (uint8_t *)"slightly UP\r\n", sizeof("slightly UP\r\n"), 0xF);
+		Myrobot_MD(20000,0,Camera);
+		while(cameraArmReachedBottomLimit==0){} // slightly lift up camera
+	}
+	//Camera will be Lifted Up
+	else // limit switch is pulled up
+	{
+//		HAL_UART_Transmit(&huart3, (uint8_t *)"lift UP\r\n", sizeof("lift UP\r\n"), 0xF);
+		Myrobot_MD(20000,0,Camera);
+		while(cameraArmReachedBottomLimit==0){}
+	}
+	currentCameraPosition = 0;
+//	HAL_UART_Transmit(&huart3, (uint8_t *)"Camera Position OK\r\n", sizeof("Camera Position OK\r\n"), 0xF);
+}
+
+//void Myrobot_PID_controller(int pwmHigh, int pwmLow, int motorName, int targetAmountOfPalseCount, int *targetSpeedValueList)
+//{
+//	int resolutionOfSpeedControl = sizeof(targetSpeedValueList)/sizeof(int);
+//	targetSpeedValueListPtr;
+//	while()
+//	{
+//
+//	}
+//}
+
+void Myrobot_MD(int pwmHigh, int pwmLow, int motorName)
+{
+//	if (isMyrobotMotorInit == true)
+//	{
+//		return;
+//	}
+	char pwmHigh_uint8[100];
+	char pwmLow_uint8[100];
+	char motorName_uint8[100];
+
+	sprintf(pwmHigh_uint8, "pwmHigh: %d\r\n", pwmHigh);
+	sprintf(pwmLow_uint8, "pwmLow: %d\r\n", pwmLow);
+	sprintf(motorName_uint8, "motorName: %d\r\n", motorName);
+
+	HAL_UART_Transmit(&huart3, (uint8_t *)pwmHigh_uint8, strlen(pwmHigh_uint8), 0xf);
+	HAL_UART_Transmit(&huart3, (uint8_t *)pwmLow_uint8, strlen(pwmLow_uint8), 0xf);
+	HAL_UART_Transmit(&huart3, (uint8_t *)motorName_uint8, strlen(motorName_uint8), 0xf);
+	HAL_UART_Transmit(&huart3, (uint8_t *)"\r\n", sizeof("\r\n"), 0xf);
+
+	switch(motorName)
+	{
+		case Camera:
+			if(htim2.Init.Period > pwmHigh) __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, pwmHigh); else __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, 0);
+			if(htim8.Init.Period > pwmLow) __HAL_TIM_SET_COMPARE(&htim8, TIM_CHANNEL_2, pwmLow); else __HAL_TIM_SET_COMPARE(&htim8, TIM_CHANNEL_2, 0);
+			HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
+			HAL_TIM_PWM_Start(&htim8, TIM_CHANNEL_2);
+			break;
+
+		case Right:
+			if(htim5.Init.Period > pwmHigh) __HAL_TIM_SET_COMPARE(&htim5, TIM_CHANNEL_4, pwmHigh); else __HAL_TIM_SET_COMPARE(&htim5, TIM_CHANNEL_4, 0);
+			if(htim1.Init.Period > pwmLow) __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, pwmLow); else __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, 0);
+			HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_4);
+			HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+			break;
+
+		case Left:
+			if(htim3.Init.Period > pwmHigh) __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_3, pwmHigh); else __HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_3, 0);
+			if(htim12.Init.Period > pwmLow) __HAL_TIM_SET_COMPARE(&htim12, TIM_CHANNEL_2, pwmLow); else __HAL_TIM_SET_COMPARE(&htim12, TIM_CHANNEL_2, 0);
+			HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3);
+			HAL_TIM_PWM_Start(&htim12, TIM_CHANNEL_2);
+			break;
+	}
+
+}
+
+void Myrobot_Encoder(int resolution, uint16_t GPIO_Pin)
+{
+	int phaseA;
+	int phaseB;
+	int prePhaseA;
+	int prePhaseB;
+	int rotation;
+	int direction;
+	int encoderRotationDirectionInverter = 1;
+	uint32_t* encRotPtr;
+	int* encDirPtr;
+
+	if( GPIO_Pin == GPIO_PIN_5 || GPIO_Pin == GPIO_PIN_4 || GPIO_Pin == GPIO_PIN_1)
+	{
+		phaseA = enc1PhA; // Variable of Current state of Encoder
+		phaseB = enc1PhB;
+		prePhaseA = preEnc1PhA; // Variable of Previous state of Encoder
+		prePhaseB = preEnc1PhB;
+		rotation = enc1Rot;
+		direction = enc1Dir;
+		encRotPtr = &enc1Rot;
+		encDirPtr = &enc1Dir;
+		preEnc1PhA = phaseA;
+		preEnc1PhB = phaseB;
+	}
+	else if(GPIO_Pin == GPIO_PIN_7 || GPIO_Pin == GPIO_PIN_6 || GPIO_Pin == GPIO_PIN_2)
+	{
+		phaseA = enc2PhA;
+		phaseB = enc2PhB;
+		prePhaseA = preEnc2PhA;
+		prePhaseB = preEnc2PhB;
+		rotation = enc2Rot;
+		direction = enc2Dir;
+		encRotPtr = &enc2Rot;
+		encDirPtr = &enc2Dir;
+		preEnc2PhA = phaseA;
+		preEnc2PhB = phaseB;
+	}
+
+	else if(GPIO_Pin == GPIO_PIN_9 || GPIO_Pin == GPIO_PIN_8 || GPIO_Pin == GPIO_PIN_3)
+	{
+		phaseA = enc3PhA;
+		phaseB = enc3PhB;
+		prePhaseA = preEnc3PhA;
+		prePhaseB = preEnc3PhB;
+		rotation = enc3Rot;
+		direction = enc3Dir;
+		encRotPtr = &enc3Rot;
+		encDirPtr = &enc3Dir;
+		preEnc3PhA = phaseA;
+		preEnc3PhB = phaseB;
+		encoderRotationDirectionInverter = -1;
+	}
+
+	/* Detect direction and increment rotation number */
+	int previousPhaseAXORPhaseB = prePhaseA ^ prePhaseB;
+	int phaseAXORPhaseB = phaseA ^ phaseB;
+	int previousEncoderState = 0b00;
+	previousEncoderState += (prePhaseB << 1) + previousPhaseAXORPhaseB;
+	int currentEncoderState = 0b00;
+	currentEncoderState += (phaseB << 1) + phaseAXORPhaseB;
+	int deltaEncoderState = currentEncoderState - previousEncoderState; // you need to change the sign suit to encoder side
+
+	if(deltaEncoderState==1 || deltaEncoderState==-3)
+		direction = -1 * encoderRotationDirectionInverter;
+	else if(deltaEncoderState==-1 || deltaEncoderState==3)
+		direction = 1 * encoderRotationDirectionInverter;
+
+	rotation ++;
+
+	/* Detect Current Camera Position */
+	if(GPIO_Pin == GPIO_PIN_5 || GPIO_Pin == GPIO_PIN_4 || GPIO_Pin == GPIO_PIN_1)
+	{
+		Myrobot_Camera_Position_Observer(direction, PulleyRadius, CameraMotorEncoderResolution);
+//		HAL_UART_Transmit(&huart3, (uint8_t *)"Myrobot_Camera_Position_Observer\r\n", sizeof("Myrobot_Camera_Position_Observer\r\n"), 0xF);
+	}
+	if(currentCameraPosition >= 550)
+	{
+		cameraArmReachedTopLimit = 1;
+//		HAL_UART_Transmit(&huart3, (uint8_t *)"cameraArmReachedTopLimit\r\n", sizeof("cameraArmReachedTopLimit\r\n"), 0xF);
+	}
+
+	*encRotPtr = rotation;
+	*encDirPtr = direction;
+
+	return;
+}
+
+void Myrobot_Reset_Encoder()
+{
+	enc1Rot = 0;
+	enc2Rot = 0;
+	enc3Rot = 0;
+
+	return;
+}
+
+void Myrobot_Camera_Position_Observer(int direction, float pulleyRadius, float resolution)
+{
+	float deltaCameraPosition = (pulleyRadius*2.0*3.1415)/resolution; // mm per pulse
+	if(direction == 1)
+		currentCameraPosition += deltaCameraPosition;
+	else
+		currentCameraPosition -= deltaCameraPosition;
+
+	return;
+}
+
+void Myrobot_MD_PID_Controlled(int PalseLimit, float _targetSpeedMMpS[], int motorName)
+{
+  bool motorIsCompleteRotationFlag = false;
+  float gainProportial = 24.2;
+  float gainIntegral = 20.2;
+  float gainDifferential = 6.2;
+  float samplingTime = 50.0; // milli Seconds
+  float formarTime = 0.0;
+  int motorQuantity = 3;
+  int formarPalseCount[3];
+  int controlledValue[3];
+  float targetSpeedMMpS[3];
+  float meanMMpS[3];
+  float formarmeanMMpS[3];
+  float errorIntegrated[3];
+  float formarError[3];
+  bool directionIsForward[3];
+
+  Myrobot_Reset_Encoder();
+
+  /* initialization */
+  for(int i=0; i<motorQuantity; i++)
+  {
+    formarPalseCount[i] = 0;
+    formarError[i] = 0;
+    formarmeanMMpS[i] = 0;
+    controlledValue[i] = 0;
+    meanMMpS[i] = 0;
+    errorIntegrated[i] = 0;
+    if(_targetSpeedMMpS[i] >= 0)
+    {
+      directionIsForward[i] = true;
+      targetSpeedMMpS[i] = _targetSpeedMMpS[i];
+    }
+    else
+    {
+      directionIsForward[i] = false;
+      targetSpeedMMpS[i] = -1 * _targetSpeedMMpS[i];
+    }
+  }
+
+	/* PID Control */
+	while(!motorIsCompleteRotationFlag)
+	{
+		float currentTime = HAL_GetTick();
+		/* Check current palse count */
+		if((enc2Rot >= PalseLimit || enc3Rot >= PalseLimit) && (motorName==Right || motorName==Left))
+			motorIsCompleteRotationFlag = true;
+		else if(enc1Rot >= PalseLimit && motorName==Camera)
+			motorIsCompleteRotationFlag = true;
+		else if(cameraArmReachedBottomLimit == 0 || cameraArmReachedTopLimit == 1)
+			motorIsCompleteRotationFlag = true;
+
+		/* Caliculate PID and Update motor speed. Update interval is as sampling time. */
+		else if(currentTime-formarTime >= samplingTime)
+		{
+			formarTime = HAL_GetTick();
+			uint32_t palseCount[] = {enc2Rot, enc3Rot, enc1Rot}; // right, left, camera
+			/* Caliculate PID Controlled Speed Value Of Each Motor */
+			for(int motorNumber = 0; motorNumber<motorQuantity; motorNumber++)
+			{
+				if(motorNumber == 2)
+					meanMMpS[motorNumber] = ((float)(palseCount[motorNumber] - formarPalseCount[motorNumber])*1000*PulleyRadius*3.1415) / (samplingTime*EncoderResolusion*4);
+				else
+					meanMMpS[motorNumber] = ((float)(palseCount[motorNumber] - formarPalseCount[motorNumber])*1000*WheelRadius*3.1415) / (samplingTime*EncoderResolusion*4); // current motor speed (Rotation Per Second)
+
+				/* Display current motor rotation speed (RPS) */
+				char currentMotormeanMMpS[100];
+				sprintf(currentMotormeanMMpS, "motormeanMMpS(mm/s): %lf, motortargetSpeedMMpS(mm/s): %f, motorName: %d\r\n", meanMMpS[motorNumber], targetSpeedMMpS[motorNumber], motorNumber+1);
+				HAL_UART_Transmit(&huart3, (uint8_t *)currentMotormeanMMpS, strlen(currentMotormeanMMpS), 0xf);
+				HAL_UART_Transmit(&huart3, (uint8_t *)"\r\n", sizeof("\r\n"), 0xf);
+				/* Up to here */
+
+				formarPalseCount[motorNumber] = palseCount[motorNumber];
+				formarmeanMMpS[motorNumber] = meanMMpS[motorNumber];
+				float error = (targetSpeedMMpS[motorNumber] - meanMMpS[motorNumber]);
+				float errorDifferenced = (error - formarError[motorNumber]);
+				errorIntegrated[motorNumber] = errorIntegrated[motorNumber] + error;
+				controlledValue[motorNumber] = (int)(gainProportial*error + gainIntegral*errorIntegrated[motorNumber] + gainDifferential*errorDifferenced);
+				formarError[motorNumber] = error;
+
+				/* Update Motor Speed */
+				if(directionIsForward[motorNumber] == true)
+				{
+					if(0 <= controlledValue[motorNumber])
+						Myrobot_MD(controlledValue[motorNumber], 0, motorNumber+1);
+					else
+						Myrobot_MD(0, 0, motorNumber+1);
+				}
+				else
+				{
+					if(0 <= controlledValue[motorNumber])
+						Myrobot_MD(0, controlledValue[motorNumber], motorNumber+1);
+					else
+						Myrobot_MD(0, 0, motorNumber+1);
+				}
+			}
+
+//			/* Update Motor Speed */
+//			for(int i=1; i<=3; i++)
+//			{
+////				Myrobot_MD(20000, 0, Right);
+////				Myrobot_MD(20000, 0, Left);
+//				if(directionIsForward[i-1] == true)
+//				{
+//					if(0 <= controlledValue[i-1])
+//						Myrobot_MD(controlledValue[i-1], 0, i);
+//					else
+//						Myrobot_MD(0, 0, i);
+//				}
+//				else
+//				{
+//					if(0 <= controlledValue[i-1])
+//						Myrobot_MD(0, controlledValue[i-1], i);
+//					else
+//						Myrobot_MD(0, 0, i);
+//				}
+//			}
+		}
+
+	}
+
+  /* Stop motor */
+	Myrobot_MD(0,0, Right);
+	Myrobot_MD(0,0, Left);
+	Myrobot_MD(0,0, Camera);
+
+  /* wait for limit switch stablization for chattering */
+	HAL_Delay(300);
+}
+
+void Myrobot_controller()
+{
+	uint32_t controllerPreviousTime = HAL_GetTick();
+	uint32_t controllerCurrentTime = controllerPreviousTime;
+	uint16_t rxData[ControllMotorBuffer];
+	uint8_t rxBuff[2];
+	int dataCount = 0;
+	bool motorIsCompleteRotationFlag = false;
+
+	/* Receive data */
+	while(dataCount!=(ControllMotorBuffer)) // While receive data
+	{
+		uint8_t halStateUARTReceive = HAL_UART_Receive(&huart7, rxBuff, 2, 30000); // store receive data to rxBuff (uint16_t)
+		if(halStateUARTReceive != HAL_OK) // no data or timeout
+		{
+			return;
+		}
+		else
+		{
+			/* Restore received 2bytes data and store into rxData */
+			rxData[dataCount] = rxBuff[1];
+			rxData[dataCount] = rxData[dataCount] << 8;
+			rxData[dataCount] += rxBuff[0];
+			dataCount++;
+		}
+	}
+
+	if(dataCount == 0) // If there's no data
+		return;
+
+	/* Unpack Received Data */
+	uint16_t leftPwmHigh = rxData[0];
+	uint16_t leftPwmLow = rxData[1];
+	uint16_t rightPwmHigh = rxData[2];
+	uint16_t rightPwmLow = rxData[3];
+	uint16_t cameraPwmHigh = rxData[4];
+	uint16_t cameraPwmLow = rxData[5];
+	uint16_t motorName = rxData[6];
+	uint16_t PalseLimit = rxData[7] * 4; // encoder is 4 multiplication
+
+//	/* Start motor */
+//	Myrobot_Reset_Encoder();
+//	Myrobot_MD(rightPwmHigh, rightPwmLow, Right);
+//	Myrobot_MD(leftPwmHigh, leftPwmLow, Left);
+//	Myrobot_MD(cameraPwmHigh, cameraPwmLow, Camera);
+//
+//	/* Count Pulse */
+//	while(!motorIsCompleteRotationFlag)
+//	{
+//		if((enc2Rot >= PalseLimit || enc3Rot >= PalseLimit) && (motorName==Right || motorName==Left))
+//        	motorIsCompleteRotationFlag = true;
+//
+//		else if(enc1Rot >= PalseLimit && motorName==Camera)
+//			motorIsCompleteRotationFlag = true;
+//
+//		else if(cameraArmReachedBottomLimit == 0 || cameraArmReachedTopLimit == 1)
+//			motorIsCompleteRotationFlag = true;
+//	}
+//
+//	/* Stop motor */
+//	Myrobot_MD(0,0, Right);
+//	Myrobot_MD(0,0, Left);
+//	Myrobot_MD(0,0, Camera);
+//
+//	HAL_Delay(300);
+
+	/* Start motor controll with PID */
+	float targetSpeedMMpS[] = {(float)(rightPwmHigh - rightPwmLow), (float)(leftPwmHigh - leftPwmLow), (float)(cameraPwmHigh - cameraPwmLow)}; // mm/s
+	Myrobot_MD_PID_Controlled(PalseLimit, targetSpeedMMpS, motorName);
+
+	/* Reset Camera Position when Limit_switch is pushed */
+	if(cameraArmReachedBottomLimit == 0 || cameraArmReachedTopLimit == 1)
+	{
+		Myrobot_CameraMotor_Init();
+		HAL_UART_Transmit(&huart7, (uint8_t *)statusCodeArmReachedLimit, sizeof(statusCodeArmReachedLimit), 0xF);
+		return;
+	}
+
+	HAL_UART_Transmit(&huart7, (uint8_t *)statusCodeSuccess, sizeof(statusCodeSuccess), 0xF);
+	return;
+}
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+	/*
+	 * NOTE
+	 *	External interrupt Pin Mode
+	 * 		Phase A,B: Rising and Falling
+	 * 		Phase X: Rising
+	 *
+	 * 	Priority
+	 * 		Small number Encoder is prioritized by other big number Encoders
+	 */
+	char dataD7[] = "PhaseA\r\n"; // PhaseA
+	char dataD6[] = "PhaseB\r\n"; // PhaseB
+	char dataD5[] = "PhaseX\r\n"; // PhaseX
+	char dataLimitSwitch[] = "pushed\r\n"; // limit switch is pushed
+
+	switch(GPIO_Pin)
+	{
+		/* Limit switch */
+		case GPIO_PIN_0:
+			currentTime = HAL_GetTick(); // Avoid read chattering value
+			if(currentTime-previousTime>250 || previousTime==0)
+			{
+				/* Stop motor */
+				Myrobot_MD(0,0, Right);
+				Myrobot_MD(0,0, Left);
+				Myrobot_MD(0,0, Camera);
+
+				if(cameraArmReachedBottomLimit == 1)
+				{
+					cameraArmReachedBottomLimit = 0;
+				}
+				else
+				{
+					cameraArmReachedBottomLimit = 1;
+				}
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataLimitSwitch, sizeof(dataLimitSwitch), 0xF);
+				previousTime = currentTime;
+			}
+			break;
+
+		/* Encoder Right Wheel */
+		case GPIO_PIN_5:
+			if(enc1PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD7, sizeof(dataD7), 0xF);
+				enc1PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_5);
+				enc1PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_4);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_4:
+			if(enc1PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD6, sizeof(dataD6), 0xF);
+				enc1PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_5);
+				enc1PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_4);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_1:
+//			HAL_UART_Transmit(&huart3, (uint8_t *)dataD5, sizeof(dataD5), 0xF);
+			if(enc1PhX == 0)
+				enc1PhX = 1;
+			break;
+
+		/* Encoder Left Wheel */
+		case GPIO_PIN_7:
+			if(enc2PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD7, sizeof(dataD7), 0xF);
+				enc2PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_7);
+				enc2PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_6);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_6:
+			if(enc2PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD6, sizeof(dataD6), 0xF);
+				enc2PhA = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_7);
+				enc2PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_6);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_2:
+//			HAL_UART_Transmit(&huart3, (uint8_t *)dataD5, sizeof(dataD5), 0xF);
+			if(enc2PhX == 0)
+				enc2PhX = 1;
+			break;
+
+		/* Encoder Camera */
+		case GPIO_PIN_9:
+			if(enc3PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD7, sizeof(dataD7), 0xF);
+				enc3PhA = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9);
+				enc3PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_8);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_8:
+			if(enc3PhX)
+			{
+//				HAL_UART_Transmit(&huart3, (uint8_t *)dataD6, sizeof(dataD6), 0xF);
+				enc3PhA = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9);
+				enc3PhB = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_8);
+				Myrobot_Encoder(EncoderResolusion,GPIO_Pin);
+			}
+			break;
+
+		case GPIO_PIN_3:
+//			HAL_UART_Transmit(&huart3, (uint8_t *)dataD5, sizeof(dataD5), 0xF);
+			if(enc3PhX == 0)
+				enc3PhX = 1;
+			break;
+	}
+}
+
+//void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+//{
+//	uartReceivedFlag = true;
+//}
+/* USER CODE END 4 */
+
+/**
+  * @brief  This function is executed in case of error occurrence.
+  * @retval None
+  */
+void Error_Handler(void)
+{
+  /* USER CODE BEGIN Error_Handler_Debug */
+  /* User can add his own implementation to report the HAL error return state */
+  __disable_irq();
+  while (1)
+  {
+  }
+  /* USER CODE END Error_Handler_Debug */
+}
+
+#ifdef  USE_FULL_ASSERT
+/**
+  * @brief  Reports the name of the source file and the source line number
+  *         where the assert_param error has occurred.
+  * @param  file: pointer to the source file name
+  * @param  line: assert_param error line source number
+  * @retval None
+  */
+void assert_failed(uint8_t *file, uint32_t line)
+{
+  /* USER CODE BEGIN 6 */
+  /* User can add his own implementation to report the file name and line number,
+     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
+  /* USER CODE END 6 */
+}
+#endif /* USE_FULL_ASSERT */

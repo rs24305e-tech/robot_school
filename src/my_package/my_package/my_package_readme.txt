@@ -1,0 +1,5 @@
+oakd_controller_test.py:これにoakdカメラ画像の取得、認識を行う本番用コード
+oakd_pub.py:oakdカメラのトピック出力
+oakd_sub.py:oakdカメラトピックを取得してopencvで出力
+pub_test:ros2のパプリッシュの練習用。パブリッシュとか忘れたとき用
+

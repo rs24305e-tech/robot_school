@@ -1,0 +1,85 @@
+// generated from rosidl_adapter/resource/msg.idl.em
+// with input from my_package_interfaces/msg/DetectedObject.msg
+// generated code does not contain a copyright notice
+
+
+module my_package_interfaces {
+  module msg {
+    @verbatim (language="comment", text=
+      "my_package_interfaces/msg/DetectedObject.msg")
+    struct DetectedObject {
+      @verbatim (language="comment", text=
+        "--- Identity / Semantic ---" "\n"
+        "ロボット内部で使う安定ID（WorldModel側が管理。未設定なら空文字 \"\"）")
+      string object_id;
+
+      @verbatim (language="comment", text=
+        "YOLOなどが出すクラス名" "\n"
+        "\"can\", \"bottle\", \"cup\" など")
+      string class_name;
+
+      @verbatim (language="comment", text=
+        "--- Geometry (robot coordinate frame) ---" "\n"
+        "物体の位置（ロボット座標系）" "\n"
+        "[m] または [cm]（どちらかに統一）")
+      float x;
+
+      float y;
+
+      float z;
+
+      @verbatim (language="comment", text=
+        "おおまかなサイズ情報" "\n"
+        "円筒近似の半径")
+      float radius;
+
+      @verbatim (language="comment", text=
+        "幅")
+      float width;
+
+      @verbatim (language="comment", text=
+        "高さ")
+      float height;
+
+      @verbatim (language="comment", text=
+        "奥行き")
+      float depth;
+
+      @verbatim (language="comment", text=
+        "--- Recognition quality ---" "\n"
+        "認識の確からしさ" "\n"
+        "YOLOの確信度 [0,1]")
+      float confidence;
+
+      @verbatim (language="comment", text=
+        "トラッキング用ID（DeepSORT/ByteTrackなどを入れる場合）" "\n"
+        "未使用なら -1 などを入れてもよい")
+      int32 tracking_id;
+
+      @verbatim (language="comment", text=
+        "--- Stack / Occlusion / Grasp (planning helper fields) ---" "\n"
+        "スタック情報（積み重なり）" "\n"
+        "0 = テーブル直置き, 1 = その上, 2 = さらに上…")
+      int32 stack_level;
+
+      @verbatim (language="comment", text=
+        "自分が乗っている「下の物体」の ID（なければ \"\"）")
+      string support_object_id;
+
+      @verbatim (language="comment", text=
+        "遮蔽・把持に関する評価（未使用なら 0.0）" "\n"
+        "遮蔽されている確率（0.0〜1.0）")
+      float occlusion_prob;
+
+      @verbatim (language="comment", text=
+        "把持しやすさスコア（0.0〜1.0）")
+      float grasp_score;
+
+      @verbatim (language="comment", text=
+        "--- Task-level hint (optional) ---" "\n"
+        "ターゲット候補かどうか（WorldModel/Plannerが設定する想定）" "\n"
+        "初期は false でOK")
+      boolean is_target;
+    };
+  };
+};
